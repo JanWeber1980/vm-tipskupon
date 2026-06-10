@@ -121,6 +121,7 @@ def calc_points(user_data, matches, special_results):
         "best_win":      round(best_win, 2),
         "avg_odds":      round(sum(all_odds) / len(all_odds), 2) if all_odds else 0.0,
         "n_picked":      len([m for m in matches if m["id"] in preds]),
+        "avg_odds_all":  round(sum(m.get(f"odds_{preds[m['id']]}", 1.0) for m in matches if m["id"] in preds) / len([m for m in matches if m["id"] in preds]), 2) if any(m["id"] in preds for m in matches) else 0.0,
     }
 
 def leaderboard(users, matches, special_results):
@@ -654,17 +655,17 @@ with tab_lb:
         if len(lb) >= 2:
             st.markdown("<br>", unsafe_allow_html=True)
             st.markdown('<div class="group-header">🎖️ Specielle priser</div>', unsafe_allow_html=True)
-            boldest = max(lb, key=lambda r: r["avg_odds"] if r["n_picked"] > 0 else 0)
-            safest  = min((r for r in lb if r["n_picked"] > 0), key=lambda r: r["avg_odds"], default=lb[0])
+            boldest = max(lb, key=lambda r: r["avg_odds_all"] if r["n_picked"] > 0 else 0)
+            safest  = min((r for r in lb if r["n_picked"] > 0), key=lambda r: r["avg_odds_all"], default=lb[0])
             hottest = max(lb, key=lambda r: r["streak"])
             legend  = max(lb, key=lambda r: r["best_win"])
             lucky   = max(lb, key=lambda r: r["correct"] if r["n_picked"] > 0 else 0)
 
             ac1, ac2 = st.columns(2)
             awards = [
-                ("🦁", "Modigste tipper",       boldest["name"], f"Gennemsnits-odds: {boldest['avg_odds']:.2f}"),
+                ("🦁", "Modigste tipper",       boldest["name"], f"Gennemsnits-odds: {boldest['avg_odds_all']:.2f}"),
                 ("🔥", "Varmeste streak",        hottest["name"], f"{hottest['streak']} rigtige i træk"),
-                ("🧠", "Mest forsigtig",          safest["name"],  f"Gennemsnits-odds: {safest['avg_odds']:.2f}"),
+                ("🧠", "Mest forsigtig",          safest["name"],  f"Gennemsnits-odds: {safest['avg_odds_all']:.2f}"),
                 ("💎", "Største enkeltgevinst",   legend["name"],  f"{legend['best_win']:.2f} point på én kamp"),
                 ("🍀", "Flest rigtige",           lucky["name"],   f"{lucky['correct']} korrekte tips"),
             ]
@@ -924,6 +925,30 @@ with tab_mine:
     finished = sorted([m for m in matches if match_result(m) is not None], key=lambda m: m["date"], reverse=True)
     upcoming = sorted([m for m in matches if match_result(m) is None and m["id"] in preds], key=lambda m: m["date"])
 
+    sp = user_data.get("special", {})
+    if any(v for v in sp.values()):
+        st.markdown('<div class="group-header">🌟 Dine slutrunde-tips</div>', unsafe_allow_html=True)
+        sp_items = [
+            ("🏆","Verdensmester","winner",10),("🥈","2. plads","second",6),
+            ("🥉","3. plads","third",4),("4️⃣","4. plads","fourth",3),("⚽","Topscorer","top_scorer",8),
+        ]
+        spc1, spc2 = st.columns(2)
+        for i, (icon, lbl, key, pts) in enumerate(sp_items):
+            col = spc1 if i % 2 == 0 else spc2
+            val = sp.get(key, "—")
+            result_val = special_results.get(key)
+            if result_val:
+                if val.strip().lower() == result_val.strip().lower():
+                    status_part = f"<span style='color:#00D084;font-weight:700;'>✅ +{pts}p</span>"
+                else:
+                    status_part = f"<span style='color:#FF4757;font-size:0.82rem;'>❌ ({result_val})</span>"
+            else:
+                status_part = ""
+            right_div = f"<div style='display:flex;gap:10px;align-items:center;'><span style='font-weight:700;color:#FFFFFF;'>{val or '—'}</span>{status_part}</div>"
+            col.markdown(f"""<div style='background:#0D1526;border:1px solid #1A2D4E;border-radius:10px;padding:10px 16px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;'><div><span style='margin-right:6px;'>{icon}</span><span style='color:#8A9AB8;font-size:0.8rem;text-transform:uppercase;'>{lbl}</span></div>{right_div}</div>""", unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
     if finished:
         st.markdown('<div class="group-header">✅ Afgjorte kampe</div>', unsafe_allow_html=True)
         for m in finished:
@@ -991,34 +1016,6 @@ with tab_mine:
             </div>
             """, unsafe_allow_html=True)
 
-    sp = user_data.get("special", {})
-    if any(v for v in sp.values()):
-        st.markdown('<div class="group-header">🌟 Dine slutrunde-tips</div>', unsafe_allow_html=True)
-        sp_items = [
-            ("🏆","Verdensmester","winner",10),("🥈","2. plads","second",6),
-            ("🥉","3. plads","third",4),("4️⃣","4. plads","fourth",3),("⚽","Topscorer","top_scorer",8),
-        ]
-        spc1, spc2 = st.columns(2)
-        for i, (icon, lbl, key, pts) in enumerate(sp_items):
-            col = spc1 if i % 2 == 0 else spc2
-            val = sp.get(key,"—")
-            result_val = special_results.get(key)
-            status = ""
-            if result_val:
-                if val.strip().lower() == result_val.strip().lower():
-                    status = f"<span style='color:#00D084;font-weight:700;'>✅ +{pts}p</span>"
-                else:
-                    status = f"<span style='color:#FF4757;font-size:0.82rem;'>❌ ({result_val})</span>"
-            col.markdown(f"""
-            <div style='background:#0D1526;border:1px solid #1A2D4E;border-radius:10px;
-                        padding:10px 16px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;'>
-                <div><span style='margin-right:6px;'>{icon}</span><span style='color:#8A9AB8;font-size:0.8rem;text-transform:uppercase;'>{lbl}</span></div>
-                <div style='display:flex;gap:10px;align-items:center;'>
-                    <span style='font-weight:700;color:#FFFFFF;'>{val or "—"}</span>
-                    {status}
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TAB 5 — ADMIN
@@ -1088,9 +1085,9 @@ with tab_admin:
                 if m.get("status") == "finished": continue
                 with st.expander(f"{m['home']} vs {m['away']} (Gruppe {m['group']})"):
                     oc1,oc2,oc3 = st.columns(3)
-                    o1 = oc1.number_input("Odds 1", 1.0, 50.0, float(m["odds_1"]), 0.05, format="%.2f", key=f"o1_{m['id']}")
-                    ox = oc2.number_input("Odds X", 1.0, 50.0, float(m["odds_x"]), 0.05, format="%.2f", key=f"ox_{m['id']}")
-                    o2 = oc3.number_input("Odds 2", 1.0, 50.0, float(m["odds_2"]), 0.05, format="%.2f", key=f"o2_{m['id']}")
+                    o1 = oc1.number_input("Odds 1", 1.0, 200.0, float(m["odds_1"]), 0.05, format="%.2f", key=f"o1_{m['id']}")
+                    ox = oc2.number_input("Odds X", 1.0, 200.0, float(m["odds_x"]), 0.05, format="%.2f", key=f"ox_{m['id']}")
+                    o2 = oc3.number_input("Odds 2", 1.0, 200.0, float(m["odds_2"]), 0.05, format="%.2f", key=f"o2_{m['id']}")
                     if st.button("Opdater", key=f"uo_{m['id']}"):
                         for mm in ml:
                             if mm["id"] == m["id"]:
@@ -1098,29 +1095,49 @@ with tab_admin:
                         save_matches(ml); st.success("Odds opdateret!"); st.rerun()
 
         with a_tab3:
-            st.subheader("Hent live resultater fra FIFA")
-            if st.button("🔄 Hent nu", type="primary"):
+            st.subheader("Hent resultater fra FIFA API")
+            st.caption("Henter automatisk scores for alle afgjorte kampe fra FIFAs officielle API.")
+            if st.button("🔄 Hent nu", type="primary", key="fetch_fifa"):
                 import urllib.request
                 url = "https://api.fifa.com/api/v3/calendar/matches?idCompetition=17&idSeason=285023&count=200&language=en-GB"
                 try:
-                    req = urllib.request.Request(url, headers={"Origin":"https://www.fifa.com","Referer":"https://www.fifa.com/"})
+                    req = urllib.request.Request(url, headers={"Origin": "https://www.fifa.com", "Referer": "https://www.fifa.com/"})
                     with urllib.request.urlopen(req, timeout=10) as resp:
                         live = json.loads(resp.read().decode())
-                    live_map = {r["IdMatch"]: r for r in live.get("Results",[])}
+                    live_map = {r["IdMatch"]: r for r in live.get("Results", [])}
                     ml = load_matches()
                     updated = 0
+                    reset = 0
                     for m in ml:
                         lm = live_map.get(m["id"])
-                        if lm:
-                            hs = lm["Home"].get("Score")
-                            as_ = lm["Away"].get("Score")
-                            if hs is not None and as_ is not None:
-                                m["home_score"] = hs; m["away_score"] = as_; m["status"] = "finished"
+                        if not lm:
+                            continue
+                        status = lm.get("MatchStatus")
+                        hs = lm.get("HomeTeamScore")
+                        as_ = lm.get("AwayTeamScore")
+                        if status == 0 and hs is not None and as_ is not None:
+                            # Kamp afgjort
+                            if m["home_score"] != hs or m["away_score"] != as_:
+                                m["home_score"] = hs
+                                m["away_score"] = as_
+                                m["status"] = "finished"
                                 updated += 1
+                        elif status == 1 and m.get("status") == "finished":
+                            # Kamp er ikke afgjort ifølge FIFA — nulstil
+                            m["home_score"] = None
+                            m["away_score"] = None
+                            m["status"] = "upcoming"
+                            reset += 1
                     save_matches(ml)
-                    st.success(f"✅ {updated} kampe opdateret!"); st.rerun()
+                    msg = f"✅ {updated} nye resultater hentet."
+                    if reset:
+                        msg += f" {reset} kampe nulstillet."
+                    if updated == 0 and reset == 0:
+                        msg = "Ingen ændringer — alle kampe er allerede opdaterede."
+                    st.success(msg)
+                    st.rerun()
                 except Exception as e:
-                    st.error(f"Fejl: {e}")
+                    st.error(f"Kunne ikke hente fra FIFA: {e}")
 
         if st.button("🚪 Log ud af admin"):
             st.session_state["admin"] = False; st.rerun()

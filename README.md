@@ -109,6 +109,12 @@ vm-tipskupon/
 ## Admin
 
 Standard admin-password: `vm2026admin`
+
+Admin-panelet bruges til at:
+- Indtaste kampresultater manuelt
+- Opdatere odds
+- Hente live resultater automatisk fra FIFAs API med ét klik
+
 Kan ændres med environment-variablen `ADMIN_PW`:
 ```bash
 ADMIN_PW=mitpassword .venv/bin/python -m streamlit run app.py
